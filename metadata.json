@@ -1,0 +1,8 @@
+{
+  "name": "NestCheck 2026 — 2D Irregular Nesting Batch Validator & Visualizer",
+  "description": "100% client-side exact vector geometry batch validator and interactive SVG visualizer for the IT Hackathon 2026 2D Irregular Nesting Problem.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
