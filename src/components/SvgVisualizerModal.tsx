@@ -11,12 +11,18 @@ import {
   AlertTriangle,
   Grid3x3,
   Tag,
+  Braces,
 } from 'lucide-react';
 import type { DetailedCaseResult, ResolvedPlacement, Violation } from '../engine/types';
 import { getPolygonLabelPoint } from '../engine/geometry';
+import { JsonInspectorPanel } from './JsonInspectorPanel';
 
 interface SvgVisualizerModalProps {
+  caseId: string;
   detail: DetailedCaseResult | null;
+  inputJsonText: string | null;
+  outputJsonText: string | null;
+  jsonLoadError: string | null;
   isLoading: boolean;
   canPrev: boolean;
   canNext: boolean;
@@ -73,7 +79,11 @@ function computeNiceGridStep(span: number): number {
 }
 
 export const SvgVisualizerModal: React.FC<SvgVisualizerModalProps> = ({
+  caseId,
   detail,
+  inputJsonText,
+  outputJsonText,
+  jsonLoadError,
   isLoading,
   canPrev,
   canNext,
@@ -82,6 +92,7 @@ export const SvgVisualizerModal: React.FC<SvgVisualizerModalProps> = ({
   onClose,
 }) => {
   const svgRef = useRef<SVGSVGElement>(null);
+  const [showJson, setShowJson] = useState(false);
   const [showGrid, setShowGrid] = useState(true);
   const [showLabels, setShowLabels] = useState(false);
   const [hoveredPlacement, setHoveredPlacement] = useState<{
@@ -409,6 +420,19 @@ export const SvgVisualizerModal: React.FC<SvgVisualizerModalProps> = ({
               <div className="flex items-center gap-2">
                 <button
                   type="button"
+                  onClick={() => setShowJson((j) => !j)}
+                  aria-pressed={showJson}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded border transition-colors cursor-pointer ${
+                    showJson
+                      ? 'bg-slate-900 text-white border-slate-900'
+                      : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                  }`}
+                >
+                  <Braces className="w-3.5 h-3.5" />
+                  JSON
+                </button>
+                <button
+                  type="button"
                   onClick={() => setShowGrid((g) => !g)}
                   aria-pressed={showGrid}
                   className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded border transition-colors cursor-pointer ${
@@ -438,6 +462,16 @@ export const SvgVisualizerModal: React.FC<SvgVisualizerModalProps> = ({
 
             {/* Interactive SVG Surface */}
             <div className="flex-1 min-h-0 relative select-none overflow-hidden">
+              {showJson && (
+                <JsonInspectorPanel
+                  caseId={caseId}
+                  inputJsonText={inputJsonText}
+                  outputJsonText={outputJsonText}
+                  isLoading={isLoading}
+                  loadError={jsonLoadError}
+                  onClose={() => setShowJson(false)}
+                />
+              )}
               {isLoading || !detail ? (
                 <div className="w-full h-full flex items-center justify-center text-sm text-slate-500">
                   Loading geometry…

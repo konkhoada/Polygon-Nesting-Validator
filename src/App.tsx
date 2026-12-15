@@ -36,6 +36,11 @@ export default function App() {
 
   const [selectedCaseId, setSelectedCaseId] = useState<string | null>(null);
   const [selectedDetail, setSelectedDetail] = useState<DetailedCaseResult | null>(null);
+  const [selectedJson, setSelectedJson] = useState<{
+    inputText: string | null;
+    outputText: string | null;
+    error: string | null;
+  }>({ inputText: null, outputText: null, error: null });
   const [isLoadingDetail, setIsLoadingDetail] = useState(false);
 
   const runTokenRef = useRef(0);
@@ -194,9 +199,13 @@ export default function App() {
     async (caseId: string) => {
       setSelectedCaseId(caseId);
       const src = caseSourceMap.get(caseId);
-      if (!src) return;
+      if (!src) {
+        setSelectedJson({ inputText: null, outputText: null, error: `Case source "${caseId}" not found.` });
+        return;
+      }
 
       setIsLoadingDetail(true);
+      setSelectedJson({ inputText: null, outputText: null, error: null });
       try {
         const inputText =
           src.inputJsonText !== undefined
@@ -211,8 +220,19 @@ export default function App() {
               ? await src.outputFile.text()
               : undefined;
 
+        setSelectedJson({
+          inputText,
+          outputText: outputText ?? null,
+          error: null,
+        });
         const detail = validateCaseTexts(caseId, inputText, outputText);
         setSelectedDetail(detail);
+      } catch (err) {
+        setSelectedJson({
+          inputText: null,
+          outputText: null,
+          error: err instanceof Error ? err.message : String(err),
+        });
       } finally {
         setIsLoadingDetail(false);
       }
@@ -378,7 +398,11 @@ export default function App() {
       {/* Interactive SVG Visualizer Modal */}
       {selectedCaseId !== null && (
         <SvgVisualizerModal
+          caseId={selectedCaseId}
           detail={selectedDetail}
+          inputJsonText={selectedJson.inputText}
+          outputJsonText={selectedJson.outputText}
+          jsonLoadError={selectedJson.error}
           isLoading={isLoadingDetail}
           canPrev={selectedIndex > 0}
           canNext={selectedIndex >= 0 && selectedIndex < results.length - 1}
@@ -387,6 +411,7 @@ export default function App() {
           onClose={() => {
             setSelectedCaseId(null);
             setSelectedDetail(null);
+            setSelectedJson({ inputText: null, outputText: null, error: null });
           }}
         />
       )}
