@@ -12,7 +12,7 @@ import {
   polygonPolygonDistance,
 } from './geometry';
 import { toCompactResult, validateCaseData, validateCaseTexts } from './validator';
-import { computeBatchStats, formatBatchReportText, generateResultsCsv, getBasename } from './pairing';
+import { computeBatchStats, formatBatchReportText, generateResultsCsv, getBasename, pairFolderFiles } from './pairing';
 import { buildDemoBatch } from './demoData';
 import type { InputSchema, Point } from './types';
 
@@ -193,4 +193,33 @@ test('demo batch produces expected mix of passed and failed cases and exact form
   assert.equal(csv.split('\n').length, 19); // header + 18 rows
   assert.equal(getBasename('nested/dir/set_000001_output.json'), 'set_000001_output.json');
   assert.equal(getBasename('C:\\data\\set_000001.json'), 'set_000001.json');
+});
+
+test('pairFolderFiles pairs directly in Single-File Mode regardless of filenames and preserves basename pairing in Folder Mode', () => {
+  const makeMockFile = (name: string) => ({ name, webkitRelativePath: '' }) as unknown as File;
+
+  // Single-File Mode: completely different filenames pair directly using input basename without .json
+  const single = pairFolderFiles(
+    [makeMockFile('custom_input_sheet.json')],
+    [makeMockFile('my_solver_result.json')],
+    { inputMode: 'file', outputMode: 'file' }
+  );
+  assert.equal(single.cases.length, 1);
+  assert.equal(single.cases[0].caseId, 'custom_input_sheet');
+  assert.equal(single.matchedCount, 1);
+  assert.equal(single.missingOutputCount, 0);
+  assert.equal(single.orphanOutputCount, 0);
+
+  // Folder Mode: requires <case_id>.json + <case_id>_output.json match
+  const folder = pairFolderFiles(
+    [makeMockFile('set_000000.json'), makeMockFile('set_000001.json')],
+    [makeMockFile('set_000000_output.json'), makeMockFile('unrelated.json')],
+    { inputMode: 'folder', outputMode: 'folder' }
+  );
+  assert.equal(folder.matchedCount, 1);
+  assert.equal(folder.missingOutputCount, 1);
+  assert.equal(folder.cases[0].caseId, 'set_000000');
+  assert.ok(folder.cases[0].outputFile);
+  assert.equal(folder.cases[1].caseId, 'set_000001');
+  assert.equal(folder.cases[1].outputFile, undefined);
 });

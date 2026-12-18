@@ -385,3 +385,56 @@ export function computeVisibleLineRange(
     totalHeight: safeTotal * safeRowHeight,
   };
 }
+
+export type JsonHeaderMetrics =
+  | { kind: 'input'; pieceTypes: number; totalQty: number }
+  | { kind: 'output'; placementCount: number; setCount: number };
+
+/**
+ * Extracts summary counts for the JSON inspector header bar.
+ * Returns null gracefully when the JSON does not match the expected structure.
+ */
+export function computeJsonHeaderMetrics(
+  data: unknown,
+  tab: 'input' | 'output'
+): JsonHeaderMetrics | null {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
+    return null;
+  }
+  const obj = data as Record<string, unknown>;
+
+  if (tab === 'input') {
+    if (!Array.isArray(obj.pieces)) return null;
+    let totalQty = 0;
+    for (const item of obj.pieces) {
+      if (item && typeof item === 'object') {
+        const qty = (item as Record<string, unknown>).quantity;
+        if (typeof qty === 'number' && Number.isFinite(qty)) {
+          totalQty += qty;
+        }
+      }
+    }
+    return {
+      kind: 'input',
+      pieceTypes: obj.pieces.length,
+      totalQty,
+    };
+  }
+
+  if (!Array.isArray(obj.placements)) return null;
+  const setIds = new Set<number>();
+  for (const item of obj.placements) {
+    if (item && typeof item === 'object') {
+      const sid = (item as Record<string, unknown>).set_id;
+      if (typeof sid === 'number' && Number.isFinite(sid)) {
+        setIds.add(sid);
+      }
+    }
+  }
+  return {
+    kind: 'output',
+    placementCount: obj.placements.length,
+    setCount: setIds.size,
+  };
+}
+

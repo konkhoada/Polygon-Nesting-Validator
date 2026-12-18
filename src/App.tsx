@@ -5,6 +5,7 @@ import {
   computeBatchStats,
   generateResultsCsv,
   pairFolderFiles,
+  type UploadSelectionMode,
 } from './engine/pairing';
 import { toCompactResult, validateCaseTexts } from './engine/validator';
 import { buildDemoBatch } from './engine/demoData';
@@ -27,6 +28,8 @@ function extractFolderName(files: File[]): string {
 export default function App() {
   const [inputFiles, setInputFiles] = useState<File[]>([]);
   const [outputFiles, setOutputFiles] = useState<File[]>([]);
+  const [inputMode, setInputMode] = useState<UploadSelectionMode>('none');
+  const [outputMode, setOutputMode] = useState<UploadSelectionMode>('none');
   const [demoCases, setDemoCases] = useState<CaseSource[] | null>(null);
 
   const [results, setResults] = useState<CompactCaseResult[]>([]);
@@ -45,7 +48,7 @@ export default function App() {
 
   const runTokenRef = useRef(0);
 
-  // Pair uploaded folders or use loaded demo batch
+  // Pair uploaded folders/files or use loaded demo batch
   const pairing = useMemo(() => {
     if (demoCases) {
       const matched = demoCases.filter((c) => c.outputJsonText !== undefined).length;
@@ -58,8 +61,8 @@ export default function App() {
         orphanOutputCount: 0,
       };
     }
-    return pairFolderFiles(inputFiles, outputFiles);
-  }, [demoCases, inputFiles, outputFiles]);
+    return pairFolderFiles(inputFiles, outputFiles, { inputMode, outputMode });
+  }, [demoCases, inputFiles, outputFiles, inputMode, outputMode]);
 
   const caseSourceMap = useMemo(() => {
     const map = new Map<string, CaseSource>();
@@ -124,7 +127,8 @@ export default function App() {
     (files: File[]) => {
       setDemoCases(null);
       setInputFiles(files);
-      const nextPairing = pairFolderFiles(files, outputFiles);
+      setInputMode('folder');
+      const nextPairing = pairFolderFiles(files, outputFiles, { inputMode: 'folder', outputMode });
       if (nextPairing.cases.length > 0 && outputFiles.length > 0) {
         void runValidationForCases(nextPairing.cases);
       } else {
@@ -133,19 +137,52 @@ export default function App() {
         setTotalToProcess(0);
       }
     },
-    [outputFiles, runValidationForCases]
+    [outputFiles, outputMode, runValidationForCases]
+  );
+
+  const handleSelectInputFile = useCallback(
+    (file: File) => {
+      setDemoCases(null);
+      const files = [file];
+      setInputFiles(files);
+      setInputMode('file');
+      const nextPairing = pairFolderFiles(files, outputFiles, { inputMode: 'file', outputMode });
+      if (nextPairing.cases.length > 0 && outputFiles.length > 0) {
+        void runValidationForCases(nextPairing.cases);
+      } else {
+        setResults([]);
+        setProcessedCount(0);
+        setTotalToProcess(0);
+      }
+    },
+    [outputFiles, outputMode, runValidationForCases]
   );
 
   const handleSelectOutputFolder = useCallback(
     (files: File[]) => {
       setDemoCases(null);
       setOutputFiles(files);
-      const nextPairing = pairFolderFiles(inputFiles, files);
+      setOutputMode('folder');
+      const nextPairing = pairFolderFiles(inputFiles, files, { inputMode, outputMode: 'folder' });
       if (nextPairing.cases.length > 0) {
         void runValidationForCases(nextPairing.cases);
       }
     },
-    [inputFiles, runValidationForCases]
+    [inputFiles, inputMode, runValidationForCases]
+  );
+
+  const handleSelectOutputFile = useCallback(
+    (file: File) => {
+      setDemoCases(null);
+      const files = [file];
+      setOutputFiles(files);
+      setOutputMode('file');
+      const nextPairing = pairFolderFiles(inputFiles, files, { inputMode, outputMode: 'file' });
+      if (nextPairing.cases.length > 0) {
+        void runValidationForCases(nextPairing.cases);
+      }
+    },
+    [inputFiles, inputMode, runValidationForCases]
   );
 
   const handleRunValidation = useCallback(() => {
@@ -165,17 +202,22 @@ export default function App() {
     setDemoCases(null);
     setInputFiles([]);
     setOutputFiles([]);
+    setInputMode('none');
+    setOutputMode('none');
     setResults([]);
     setProcessedCount(0);
     setTotalToProcess(0);
     setSelectedCaseId(null);
     setSelectedDetail(null);
+    setSelectedJson({ inputText: null, outputText: null, error: null });
   }, []);
 
   const handleLoadDemo = useCallback(() => {
     const demo = buildDemoBatch();
     setInputFiles([]);
     setOutputFiles([]);
+    setInputMode('none');
+    setOutputMode('none');
     setDemoCases(demo);
     void runValidationForCases(demo);
   }, [runValidationForCases]);
@@ -320,10 +362,24 @@ export default function App() {
           </div>
         </div>
 
-        {/* Folder Upload & Progress Controls */}
+        {/* Folder & Single-File Upload Controls */}
         <BatchUploadBar
-          inputFolderLabel={inputFiles.length > 0 ? extractFolderName(inputFiles) : null}
-          outputFolderLabel={outputFiles.length > 0 ? extractFolderName(outputFiles) : null}
+          inputFolderLabel={
+            inputFiles.length > 0
+              ? inputMode === 'file'
+                ? inputFiles[0].name
+                : extractFolderName(inputFiles)
+              : null
+          }
+          outputFolderLabel={
+            outputFiles.length > 0
+              ? outputMode === 'file'
+                ? outputFiles[0].name
+                : extractFolderName(outputFiles)
+              : null
+          }
+          inputMode={inputMode}
+          outputMode={outputMode}
           inputJsonCount={pairing.inputJsonCount}
           outputJsonCount={pairing.outputJsonCount}
           matchedCount={pairing.matchedCount}
@@ -334,7 +390,9 @@ export default function App() {
           processedCount={processedCount}
           totalToProcess={totalToProcess}
           onSelectInputFolder={handleSelectInputFolder}
+          onSelectInputFile={handleSelectInputFile}
           onSelectOutputFolder={handleSelectOutputFolder}
+          onSelectOutputFile={handleSelectOutputFile}
           onRunValidation={handleRunValidation}
           onCancelValidation={handleCancelValidation}
           onClearAll={handleClearAll}

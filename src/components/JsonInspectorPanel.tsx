@@ -13,6 +13,7 @@ import {
 import {
   buildJsonLines,
   collectFoldableSubpaths,
+  computeJsonHeaderMetrics,
   computeVisibleLineRange,
   formatJsonForCopy,
   parseJsonForViewer,
@@ -162,6 +163,11 @@ export const JsonInspectorPanel: React.FC<JsonInspectorPanelProps> = ({
     return `${(new Blob([activeRawText]).size / 1024).toFixed(1)} KB`;
   }, [activeRawText]);
 
+  const headerMetrics = useMemo(() => {
+    if (!parsedDoc || !parsedDoc.ok) return null;
+    return computeJsonHeaderMetrics(parsedDoc.data, activeTab);
+  }, [parsedDoc, activeTab]);
+
   return (
     <section
       aria-label={`JSON inspector for ${activeFileName}`}
@@ -205,14 +211,41 @@ export const JsonInspectorPanel: React.FC<JsonInspectorPanelProps> = ({
             </button>
           </div>
 
-          <div className="hidden sm:flex items-center gap-2 text-xs text-slate-500 font-mono tabular-nums truncate">
-            <span className="text-slate-800 font-medium truncate">{activeFileName}</span>
+          <div
+            data-testid="json-header-metadata"
+            className="hidden sm:flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500 font-mono tabular-nums"
+          >
+            <span className="text-slate-800 font-medium">{activeFileName}</span>
             {activeRawText !== null && (
               <>
                 <span aria-hidden="true">·</span>
                 <span>{lines.length.toLocaleString()} lines</span>
                 <span aria-hidden="true">·</span>
                 <span>{byteSizeKb}</span>
+                {headerMetrics?.kind === 'input' && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="text-slate-700">
+                      {headerMetrics.pieceTypes.toLocaleString()} piece types
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span className="text-slate-700">
+                      {headerMetrics.totalQty.toLocaleString()} total qty
+                    </span>
+                  </>
+                )}
+                {headerMetrics?.kind === 'output' && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="text-slate-700">
+                      {headerMetrics.placementCount.toLocaleString()} placements
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span className="text-slate-700">
+                      {headerMetrics.setCount.toLocaleString()} sets
+                    </span>
+                  </>
+                )}
               </>
             )}
           </div>

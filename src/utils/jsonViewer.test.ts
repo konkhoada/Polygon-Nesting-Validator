@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   buildJsonLines,
   collectFoldableSubpaths,
+  computeJsonHeaderMetrics,
   computeVisibleLineRange,
   formatJsonForCopy,
   parseJsonForViewer,
@@ -101,4 +102,38 @@ test('formatJsonForCopy produces 2-space pretty JSON or minified compact JSON', 
   const raw = '{"L":100,"W":50}';
   assert.equal(formatJsonForCopy(raw, 'pretty'), '{\n  "L": 100,\n  "W": 50\n}');
   assert.equal(formatJsonForCopy(raw, 'compact'), '{"L":100,"W":50}');
+});
+
+test('computeJsonHeaderMetrics computes piece types/total qty for input and placements/sets for output', () => {
+  const input = {
+    L: 2400,
+    W: 1200,
+    pieces: [
+      { id: 'L1', quantity: 2, vertices: [[0, 0], [10, 0], [10, 10]] },
+      { id: 'P1', quantity: 1, vertices: [[0, 0], [10, 0], [10, 10]] },
+      { id: 'C1', quantity: 2, radius: 50 },
+    ],
+  };
+  assert.deepEqual(computeJsonHeaderMetrics(input, 'input'), {
+    kind: 'input',
+    pieceTypes: 3,
+    totalQty: 5,
+  });
+
+  const output = {
+    placements: [
+      { set_id: 1, piece_id: 'L1', vertices: [[0, 0], [10, 0], [10, 10]] },
+      { set_id: 1, piece_id: 'C1', center: [50, 50] },
+      { set_id: 2, piece_id: 'L1', vertices: [[20, 0], [30, 0], [30, 10]] },
+    ],
+  };
+  assert.deepEqual(computeJsonHeaderMetrics(output, 'output'), {
+    kind: 'output',
+    placementCount: 3,
+    setCount: 2,
+  });
+
+  // Graceful null fallback for malformed / unrelated JSON
+  assert.equal(computeJsonHeaderMetrics({ hello: 'world' }, 'input'), null);
+  assert.equal(computeJsonHeaderMetrics(null, 'output'), null);
 });
