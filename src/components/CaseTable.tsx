@@ -11,9 +11,10 @@ import {
   Eye,
 } from 'lucide-react';
 import type { CompactCaseResult } from '../engine/types';
+import { formatAreaMm2 } from '../engine/pairing';
 
 export type StatusFilter = 'all' | 'passed' | 'failed';
-export type SortField = 'caseId' | 'n' | 'utilization' | 'wasteRate';
+export type SortField = 'caseId' | 'n' | 'utilization' | 'wasteRate' | 'wasteArea';
 export type SortDirection = 'asc' | 'desc';
 
 interface CaseTableProps {
@@ -56,7 +57,12 @@ export const CaseTable: React.FC<CaseTableProps> = ({ results, onInspectCase }) 
       }
       if (sortField === 'n') return mult * (a.n - b.n);
       if (sortField === 'utilization') return mult * (a.utilization - b.utilization);
-      return mult * (a.wasteRate - b.wasteRate);
+      if (sortField === 'wasteRate') return mult * (a.wasteRate - b.wasteRate);
+      // wasteArea: keep N/A (null) values sorted to the bottom regardless of direction
+      if (a.wasteArea === null && b.wasteArea === null) return 0;
+      if (a.wasteArea === null) return 1;
+      if (b.wasteArea === null) return -1;
+      return mult * (a.wasteArea - b.wasteArea);
     });
 
     return filtered;
@@ -201,6 +207,16 @@ export const CaseTable: React.FC<CaseTableProps> = ({ results, onInspectCase }) 
                   {renderSortIcon('wasteRate')}
                 </button>
               </th>
+              <th className="py-2.5 px-3 text-right whitespace-nowrap">
+                <button
+                  type="button"
+                  onClick={() => handleSort('wasteArea')}
+                  className="inline-flex items-center gap-1.5 hover:text-slate-900 cursor-pointer"
+                >
+                  <span>Waste Area (mm²)</span>
+                  {renderSortIcon('wasteArea')}
+                </button>
+              </th>
               <th className="py-2.5 px-3 w-full">Error Summary</th>
               <th className="py-2.5 pl-3 pr-5 text-right whitespace-nowrap">View</th>
             </tr>
@@ -208,7 +224,7 @@ export const CaseTable: React.FC<CaseTableProps> = ({ results, onInspectCase }) 
           <tbody className="divide-y divide-slate-100 text-sm">
             {pageRows.length === 0 ? (
               <tr>
-                <td colSpan={7} className="py-12 text-center text-sm text-slate-500">
+                <td colSpan={8} className="py-12 text-center text-sm text-slate-500">
                   No cases match the current filter or search query.
                 </td>
               </tr>
@@ -243,6 +259,16 @@ export const CaseTable: React.FC<CaseTableProps> = ({ results, onInspectCase }) 
                   </td>
                   <td className="py-2.5 px-3 text-right font-mono text-[13px] text-slate-700 tabular-nums whitespace-nowrap">
                     {row.wasteRate.toFixed(2)}%
+                  </td>
+                  <td
+                    className="py-2.5 px-3 text-right font-mono text-[13px] text-slate-900 tabular-nums whitespace-nowrap"
+                    title={
+                      row.sheetArea !== null && row.setArea !== null
+                        ? `WA = ${row.L} × ${row.W} − ${row.n} × ${formatAreaMm2(row.setArea)} = ${formatAreaMm2(row.wasteArea)} mm²`
+                        : 'Sheet dimensions unavailable'
+                    }
+                  >
+                    {formatAreaMm2(row.wasteArea)}
                   </td>
                   <td
                     className="py-2.5 px-3 text-xs max-w-md truncate"

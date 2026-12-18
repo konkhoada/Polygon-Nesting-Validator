@@ -142,6 +142,19 @@ export function pairFolderFiles(
 }
 
 /**
+ * Formats an area value in mm² consistently to 2 decimal places with thousands separators.
+ */
+export function formatAreaMm2(value: number | null | undefined): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) {
+    return 'N/A';
+  }
+  return value.toLocaleString('en-US', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+}
+
+/**
  * Computes aggregate batch statistics across all evaluated cases.
  */
 export function computeBatchStats(results: CompactCaseResult[]): BatchSummaryStats {
@@ -167,6 +180,12 @@ export function computeBatchStats(results: CompactCaseResult[]): BatchSummarySta
       minWasteCase: '-',
       maxWaste: 0,
       maxWasteCase: '-',
+      avgWasteArea: null,
+      minWasteArea: null,
+      minWasteAreaCase: '-',
+      maxWasteArea: null,
+      maxWasteAreaCase: '-',
+      wasteAreaCount: 0,
     };
   }
 
@@ -189,6 +208,13 @@ export function computeBatchStats(results: CompactCaseResult[]): BatchSummarySta
   let minWasteCase = results[0].caseId;
   let maxWaste = -Infinity;
   let maxWasteCase = results[0].caseId;
+
+  let sumWasteArea = 0;
+  let wasteAreaCount = 0;
+  let minWasteArea = Infinity;
+  let minWasteAreaCase = '-';
+  let maxWasteArea = -Infinity;
+  let maxWasteAreaCase = '-';
 
   for (const r of results) {
     if (r.valid) validCount++;
@@ -222,6 +248,19 @@ export function computeBatchStats(results: CompactCaseResult[]): BatchSummarySta
       maxWaste = r.wasteRate;
       maxWasteCase = r.caseId;
     }
+
+    if (r.wasteArea !== null && Number.isFinite(r.wasteArea)) {
+      sumWasteArea += r.wasteArea;
+      wasteAreaCount++;
+      if (r.wasteArea < minWasteArea) {
+        minWasteArea = r.wasteArea;
+        minWasteAreaCase = r.caseId;
+      }
+      if (r.wasteArea > maxWasteArea) {
+        maxWasteArea = r.wasteArea;
+        maxWasteAreaCase = r.caseId;
+      }
+    }
   }
 
   const invalidCount = total - validCount;
@@ -245,13 +284,30 @@ export function computeBatchStats(results: CompactCaseResult[]): BatchSummarySta
     minWasteCase,
     maxWaste,
     maxWasteCase,
+    avgWasteArea: wasteAreaCount > 0 ? sumWasteArea / wasteAreaCount : null,
+    minWasteArea: wasteAreaCount > 0 ? minWasteArea : null,
+    minWasteAreaCase,
+    maxWasteArea: wasteAreaCount > 0 ? maxWasteArea : null,
+    maxWasteAreaCase,
+    wasteAreaCount,
   };
 }
 
 /**
- * Formats the exact monospace Batch Summary Report required by the specification.
+ * Formats the exact monospace Batch Summary Report with consistent colon alignment.
  */
 export function formatBatchReportText(stats: BatchSummaryStats): string {
+  const avgWaText =
+    stats.avgWasteArea !== null ? `${formatAreaMm2(stats.avgWasteArea)} mm²` : 'N/A';
+  const minWaText =
+    stats.minWasteArea !== null
+      ? `${formatAreaMm2(stats.minWasteArea)} mm² (${stats.minWasteAreaCase})`
+      : 'N/A';
+  const maxWaText =
+    stats.maxWasteArea !== null
+      ? `${formatAreaMm2(stats.maxWasteArea)} mm² (${stats.maxWasteAreaCase})`
+      : 'N/A';
+
   return [
     `Total Cases           : ${stats.total}`,
     `Success Cases         : ${stats.validCount}`,
@@ -269,6 +325,68 @@ export function formatBatchReportText(stats: BatchSummaryStats): string {
     `Average Waste Rate    : ${stats.avgWaste.toFixed(2)}%`,
     `Min Waste Rate        : ${stats.minWaste.toFixed(2)}% (${stats.minWasteCase})`,
     `Max Waste Rate        : ${stats.maxWaste.toFixed(2)}% (${stats.maxWasteCase})`,
+    ``,
+    `Average Waste Area    : ${avgWaText}`,
+    `Min Waste Area        : ${minWaText}`,
+    `Max Waste Area        : ${maxWaText}`,
+  ].join('\n');
+}
+
+/**
+ * Formats the full clipboard report including Batch Summary + Per-Case Breakdown
+ * with waste_area_mm2, set_area_mm2, and sheet_area_mm2 columns.
+ */
+export function formatCopyReportText(
+  stats: BatchSummaryStats,
+  results: CompactCaseResult[]
+): string {
+  const summary = formatBatchReportText(stats);
+  if (results.length === 0) return summary;
+
+  const sorted = [...results].sort((a, b) =>
+    a.caseId.localeCompare(b.caseId, undefined, { numeric: true, sensitivity: 'base' })
+  );
+
+  const headers = [
+    'case_id',
+    'status',
+    'sets',
+    'utilization_pct',
+    'waste_rate_pct',
+    'waste_area_mm2',
+    'set_area_mm2',
+    'sheet_area_mm2',
+  ];
+
+  const rows = sorted.map((r) => [
+    r.caseId,
+    r.valid ? 'PASS' : 'FAIL',
+    String(r.n),
+    r.utilization.toFixed(2),
+    r.wasteRate.toFixed(2),
+    r.wasteArea !== null ? r.wasteArea.toFixed(2) : 'N/A',
+    r.setArea !== null ? r.setArea.toFixed(2) : 'N/A',
+    r.sheetArea !== null ? r.sheetArea.toFixed(2) : 'N/A',
+  ]);
+
+  const widths = headers.map((h, i) =>
+    Math.max(h.length, ...rows.map((row) => row[i].length))
+  );
+
+  const padCell = (val: string, colIdx: number) =>
+    colIdx <= 1 ? val.padEnd(widths[colIdx]) : val.padStart(widths[colIdx]);
+
+  const headerLine = headers.map((h, i) => padCell(h, i)).join('  ');
+  const separatorLine = widths.map((w) => '-'.repeat(w)).join('  ');
+  const dataLines = rows.map((row) => row.map((v, i) => padCell(v, i)).join('  '));
+
+  return [
+    summary,
+    '',
+    'Per-Case Breakdown',
+    headerLine,
+    separatorLine,
+    ...dataLines,
   ].join('\n');
 }
 
@@ -283,7 +401,8 @@ function escapeCsvField(value: string): string {
  * Generates RFC 4180 CSV content for the batch validation results.
  */
 export function generateResultsCsv(results: CompactCaseResult[]): string {
-  const header = 'case_id,status,sets,utilization_pct,waste_rate_pct,violation_count,error_summary';
+  const header =
+    'case_id,status,sets,utilization_pct,waste_rate_pct,waste_area_mm2,set_area_mm2,sheet_area_mm2,violation_count,error_summary';
   const rows = results.map((r) =>
     [
       escapeCsvField(r.caseId),
@@ -291,6 +410,9 @@ export function generateResultsCsv(results: CompactCaseResult[]): string {
       String(r.n),
       r.utilization.toFixed(2),
       r.wasteRate.toFixed(2),
+      r.wasteArea !== null ? r.wasteArea.toFixed(2) : 'N/A',
+      r.setArea !== null ? r.setArea.toFixed(2) : 'N/A',
+      r.sheetArea !== null ? r.sheetArea.toFixed(2) : 'N/A',
       String(r.violationCount),
       escapeCsvField(r.errorSummary),
     ].join(',')

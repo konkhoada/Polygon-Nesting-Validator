@@ -401,7 +401,7 @@ export default function App() {
         {/* Results or Clean Empty State */}
         {results.length > 0 ? (
           <>
-            <BatchSummaryReport stats={batchStats} onExportCsv={handleExportCsv} />
+            <BatchSummaryReport stats={batchStats} results={results} onExportCsv={handleExportCsv} />
             <CaseTable results={results} onInspectCase={openVisualizerForCase} />
           </>
         ) : !isValidating ? (

@@ -133,6 +133,19 @@ function buildErrorSummary(violations: Violation[]): string {
   return `${violations[0].message} (+${violations.length - 1} more)`;
 }
 
+export function computeWasteArea(L: number, W: number, n: number, setArea: number): {
+  sheetArea: number | null;
+  wasteArea: number | null;
+} {
+  if (!Number.isFinite(L) || !Number.isFinite(W) || L <= 0 || W <= 0) {
+    return { sheetArea: null, wasteArea: null };
+  }
+  const sheetArea = L * W;
+  const usedArea = n > 0 && Number.isFinite(setArea) ? n * setArea : 0;
+  const wasteArea = Math.max(0, sheetArea - usedArea);
+  return { sheetArea, wasteArea };
+}
+
 function makeFailedCase(
   caseId: string,
   L: number,
@@ -142,6 +155,7 @@ function makeFailedCase(
   placements: ResolvedPlacement[] = [],
   collidingPairs: Array<[number, number, number]> = []
 ): DetailedCaseResult {
+  const { sheetArea, wasteArea } = computeWasteArea(L, W, 0, setArea);
   return {
     caseId,
     valid: false,
@@ -149,6 +163,8 @@ function makeFailedCase(
     W,
     n: 0,
     setArea,
+    sheetArea,
+    wasteArea,
     utilization: 0,
     wasteRate: 100,
     placementCount: placements.length,
@@ -252,8 +268,9 @@ export function validateCaseData(
     return makeFailedCase(caseId, L, W, setArea, violations);
   }
 
-  // Empty placements is explicitly valid: n = 0, Utilization = 0%, Waste Rate = 100%
+  // Empty placements is explicitly valid: n = 0, Utilization = 0%, Waste Rate = 100%, Waste Area = L * W
   if (rawPlacements.length === 0) {
+    const { sheetArea, wasteArea } = computeWasteArea(L, W, 0, setArea);
     return {
       caseId,
       valid: true,
@@ -261,6 +278,8 @@ export function validateCaseData(
       W,
       n: 0,
       setArea,
+      sheetArea,
+      wasteArea,
       utilization: 0,
       wasteRate: 100,
       placementCount: 0,
@@ -552,8 +571,8 @@ export function validateCaseData(
   }
 
   const n = sortedSetIds.length;
-  const sheetArea = L * W;
-  const utilization = sheetArea > 0 ? ((n * setArea) / sheetArea) * 100 : 0;
+  const { sheetArea, wasteArea } = computeWasteArea(L, W, n, setArea);
+  const utilization = sheetArea && sheetArea > 0 ? ((n * setArea) / sheetArea) * 100 : 0;
   const wasteRate = 100 - utilization;
 
   return {
@@ -563,6 +582,8 @@ export function validateCaseData(
     W,
     n,
     setArea,
+    sheetArea,
+    wasteArea,
     utilization,
     wasteRate,
     placementCount: resolvedPlacements.length,
@@ -574,12 +595,16 @@ export function validateCaseData(
 }
 
 export function toCompactResult(detail: DetailedCaseResult): CompactCaseResult {
+  const hasSheet = detail.sheetArea !== null;
   return {
     caseId: detail.caseId,
     valid: detail.valid,
     L: detail.L,
     W: detail.W,
     n: detail.n,
+    setArea: hasSheet ? detail.setArea : null,
+    sheetArea: detail.sheetArea,
+    wasteArea: detail.wasteArea,
     utilization: detail.utilization,
     wasteRate: detail.wasteRate,
     placementCount: detail.placementCount,

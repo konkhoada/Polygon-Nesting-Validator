@@ -1,26 +1,36 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Copy, Check, Download } from 'lucide-react';
-import type { BatchSummaryStats } from '../engine/types';
-import { formatBatchReportText } from '../engine/pairing';
+import type { BatchSummaryStats, CompactCaseResult } from '../engine/types';
+import {
+  formatAreaMm2,
+  formatBatchReportText,
+  formatCopyReportText,
+} from '../engine/pairing';
 
 interface BatchSummaryReportProps {
   stats: BatchSummaryStats;
+  results: CompactCaseResult[];
   onExportCsv: () => void;
 }
 
-export const BatchSummaryReport: React.FC<BatchSummaryReportProps> = ({ stats, onExportCsv }) => {
+export const BatchSummaryReport: React.FC<BatchSummaryReportProps> = ({
+  stats,
+  results,
+  onExportCsv,
+}) => {
   const [copied, setCopied] = useState(false);
-  const reportText = formatBatchReportText(stats);
+  const reportText = useMemo(() => formatBatchReportText(stats), [stats]);
+  const copyReportText = useMemo(() => formatCopyReportText(stats, results), [stats, results]);
 
   const handleCopy = async () => {
     try {
-      await navigator.clipboard.writeText(reportText);
+      await navigator.clipboard.writeText(copyReportText);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2000);
     } catch {
       // Fallback textarea copy in sandboxed iframe environments
       const ta = document.createElement('textarea');
-      ta.value = reportText;
+      ta.value = copyReportText;
       ta.style.position = 'fixed';
       ta.style.opacity = '0';
       document.body.appendChild(ta);
@@ -39,11 +49,11 @@ export const BatchSummaryReport: React.FC<BatchSummaryReportProps> = ({ stats, o
       className="bg-white border border-slate-200 rounded-lg overflow-hidden"
     >
       {/* Top KPI Row */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 divide-x divide-slate-200 border-b border-slate-200">
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 divide-y lg:divide-y-0 divide-x divide-slate-200 border-b border-slate-200">
         <div className="p-4">
           <div className="text-xs font-medium text-slate-500">Success Rate</div>
           <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 tabular-nums">
-            <span className="text-2xl font-bold text-slate-900">
+            <span className="text-xl xl:text-2xl font-bold text-slate-900">
               {stats.validPct.toFixed(2)}%
             </span>
             <span className="text-xs text-slate-500 whitespace-nowrap">
@@ -55,7 +65,7 @@ export const BatchSummaryReport: React.FC<BatchSummaryReportProps> = ({ stats, o
         <div className="p-4">
           <div className="text-xs font-medium text-slate-500">Average Sets (n)</div>
           <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 tabular-nums">
-            <span className="text-2xl font-bold text-slate-900">
+            <span className="text-xl xl:text-2xl font-bold text-slate-900">
               {stats.avgSets.toFixed(2)}
             </span>
             <span className="text-xs text-slate-500 whitespace-nowrap">
@@ -67,7 +77,7 @@ export const BatchSummaryReport: React.FC<BatchSummaryReportProps> = ({ stats, o
         <div className="p-4">
           <div className="text-xs font-medium text-slate-500">Average Utilization</div>
           <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 tabular-nums">
-            <span className="text-2xl font-bold text-emerald-700">
+            <span className="text-xl xl:text-2xl font-bold text-emerald-700">
               {stats.avgUtil.toFixed(2)}%
             </span>
             <span className="text-xs text-slate-500 whitespace-nowrap">
@@ -79,13 +89,30 @@ export const BatchSummaryReport: React.FC<BatchSummaryReportProps> = ({ stats, o
         <div className="p-4">
           <div className="text-xs font-medium text-slate-500">Average Waste Rate</div>
           <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 tabular-nums">
-            <span className="text-2xl font-bold text-slate-900">
+            <span className="text-xl xl:text-2xl font-bold text-slate-900">
               {stats.avgWaste.toFixed(2)}%
             </span>
             <span className="text-xs text-slate-500 whitespace-nowrap">
               min {stats.minWaste.toFixed(2)}%
             </span>
           </div>
+        </div>
+
+        <div className="p-4 col-span-2 md:col-span-1">
+          <div className="text-xs font-medium text-slate-500">Average Waste Area</div>
+          <div className="mt-1 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 tabular-nums">
+            <span className="text-xl xl:text-2xl font-bold text-slate-900">
+              {formatAreaMm2(stats.avgWasteArea)}
+            </span>
+            {stats.avgWasteArea !== null && (
+              <span className="text-xs font-medium text-slate-500">mm²</span>
+            )}
+          </div>
+          {stats.minWasteArea !== null && (
+            <div className="mt-0.5 text-xs text-slate-500 tabular-nums truncate">
+              min {formatAreaMm2(stats.minWasteArea)} mm²
+            </div>
+          )}
         </div>
       </div>
 
@@ -97,7 +124,7 @@ export const BatchSummaryReport: React.FC<BatchSummaryReportProps> = ({ stats, o
               Batch Summary Report
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              IEEE 754 double precision · Tolerance 1e-6 mm · Min clearance 1.0 mm
+              IEEE 754 double precision · Tolerance 1e-6 mm · Min clearance 1.0 mm · WA = L × W − n × A_set
             </p>
           </div>
 

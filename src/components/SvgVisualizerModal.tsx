@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import type { DetailedCaseResult, ResolvedPlacement, Violation } from '../engine/types';
 import { getPolygonLabelPoint } from '../engine/geometry';
+import { formatAreaMm2 } from '../engine/pairing';
 import { JsonInspectorPanel } from './JsonInspectorPanel';
 
 interface SvgVisualizerModalProps {
@@ -690,8 +691,9 @@ export const SvgVisualizerModal: React.FC<SvgVisualizerModalProps> = ({
                 <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
                   <div className="bg-white/95 border border-slate-200 rounded-md px-4 py-2.5 text-center shadow-xs">
                     <div className="text-sm font-semibold text-slate-800">Empty Valid Layout (n = 0)</div>
-                    <div className="text-xs text-slate-500 mt-0.5">
+                    <div className="text-xs text-slate-500 mt-0.5 tabular-nums">
                       0 placements · Utilization 0.00% · Waste Rate 100.00%
+                      {detail.wasteArea !== null ? ` · Waste Area ${formatAreaMm2(detail.wasteArea)} mm²` : ''}
                     </div>
                   </div>
                 </div>
@@ -768,6 +770,37 @@ export const SvgVisualizerModal: React.FC<SvgVisualizerModalProps> = ({
                   <div className="text-base font-semibold font-mono text-slate-800 tabular-nums">
                     {detail.wasteRate.toFixed(2)}%
                   </div>
+                </div>
+                <div
+                  data-testid="detail-waste-area-card"
+                  className="col-span-2 pt-2.5 mt-0.5 border-t border-slate-100"
+                  title={
+                    detail.sheetArea !== null
+                      ? `WA = L × W − n × A_set = ${detail.L} × ${detail.W} − ${detail.n} × ${formatAreaMm2(detail.setArea)} = ${formatAreaMm2(detail.wasteArea)} mm²`
+                      : 'Waste Area unavailable because sheet dimensions (L, W) are missing'
+                  }
+                >
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="text-[11px] font-medium text-slate-500">Waste Area</span>
+                    <span className="text-[10px] font-mono text-slate-400">
+                      L × W − n × A_set
+                    </span>
+                  </div>
+                  <div
+                    data-testid="detail-waste-area-value"
+                    className="mt-0.5 text-base font-semibold font-mono text-slate-900 tabular-nums"
+                  >
+                    {detail.wasteArea !== null ? `${formatAreaMm2(detail.wasteArea)} mm²` : 'N/A'}
+                  </div>
+                  {detail.sheetArea !== null ? (
+                    <div className="mt-1 text-[11px] font-mono text-slate-500 tabular-nums leading-snug">
+                      {detail.L.toLocaleString('en-US')} × {detail.W.toLocaleString('en-US')} ({formatAreaMm2(detail.sheetArea)}) − {detail.n} × {formatAreaMm2(detail.setArea)} mm²
+                    </div>
+                  ) : (
+                    <div className="mt-1 text-[11px] text-slate-400">
+                      Sheet dimensions missing
+                    </div>
+                  )}
                 </div>
               </div>
             )}

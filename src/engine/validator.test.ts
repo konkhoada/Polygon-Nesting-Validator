@@ -11,8 +11,16 @@ import {
   polygonCircleDistance,
   polygonPolygonDistance,
 } from './geometry';
-import { toCompactResult, validateCaseData, validateCaseTexts } from './validator';
-import { computeBatchStats, formatBatchReportText, generateResultsCsv, getBasename, pairFolderFiles } from './pairing';
+import { computeWasteArea, toCompactResult, validateCaseData, validateCaseTexts } from './validator';
+import {
+  computeBatchStats,
+  formatAreaMm2,
+  formatBatchReportText,
+  formatCopyReportText,
+  generateResultsCsv,
+  getBasename,
+  pairFolderFiles,
+} from './pairing';
 import { buildDemoBatch } from './demoData';
 import type { InputSchema, Point } from './types';
 
@@ -222,4 +230,90 @@ test('pairFolderFiles pairs directly in Single-File Mode regardless of filenames
   assert.ok(folder.cases[0].outputFile);
   assert.equal(folder.cases[1].caseId, 'set_000001');
   assert.equal(folder.cases[1].outputFile, undefined);
+});
+
+test('Waste Area (WA = L * W - n * A_set) is exact across valid, empty, failed, and missing-dimension cases and exports cleanly', () => {
+  const input: InputSchema = {
+    L: 1000,
+    W: 500,
+    pieces: [
+      { id: 'R1', quantity: 2, vertices: [[0, 0], [60, 0], [60, 80], [0, 80]] },
+      { id: 'C1', quantity: 1, radius: 50 },
+    ],
+  };
+  const sheetArea = 500_000;
+  const setArea = 2 * 4800 + Math.PI * 2500;
+
+  // 1. Valid case with n = 1
+  const validDetail = validateCaseData('case_valid', input, {
+    placements: [
+      { set_id: 1, piece_id: 'R1', vertices: [[0, 0], [60, 0], [60, 80], [0, 80]] },
+      { set_id: 1, piece_id: 'R1', vertices: [[61, 0], [121, 0], [121, 80], [61, 80]] },
+      { set_id: 1, piece_id: 'C1', center: [950, 450] },
+    ],
+  });
+  assert.equal(validDetail.sheetArea, sheetArea);
+  assert.ok(validDetail.wasteArea !== null);
+  assert.ok(Math.abs(validDetail.wasteArea - (sheetArea - setArea)) < 1e-9);
+
+  // 2. Empty valid case (n = 0) -> WA = L * W
+  const emptyDetail = validateCaseData('case_empty', input, { placements: [] });
+  assert.equal(emptyDetail.wasteArea, sheetArea);
+
+  // 3. Failed case with valid sheet -> WA = L * W
+  const failedDetail = validateCaseTexts('case_failed', JSON.stringify(input), undefined);
+  assert.equal(failedDetail.valid, false);
+  assert.equal(failedDetail.wasteArea, sheetArea);
+
+  // 4. Malformed input JSON (missing L, W) -> WA = null -> N/A
+  const brokenDetail = validateCaseTexts('case_broken', '{ invalid json', undefined);
+  assert.equal(brokenDetail.valid, false);
+  assert.equal(brokenDetail.sheetArea, null);
+  assert.equal(brokenDetail.wasteArea, null);
+  assert.equal(formatAreaMm2(brokenDetail.wasteArea), 'N/A');
+
+  // 5. Direct helper clamps tiny negative fp noise to 0
+  assert.equal(computeWasteArea(100, 100, 1, 10000 + 1e-12).wasteArea, 0);
+  assert.equal(computeWasteArea(0, 100, 0, 0).wasteArea, null);
+
+  // 6. Batch stats & report formatting & colon alignment
+  const compact = [
+    toCompactResult(validDetail),
+    toCompactResult(emptyDetail),
+    toCompactResult(failedDetail),
+    toCompactResult(brokenDetail),
+  ];
+  const stats = computeBatchStats(compact);
+  assert.equal(stats.wasteAreaCount, 3);
+  assert.ok(stats.minWasteArea !== null && Math.abs(stats.minWasteArea - (sheetArea - setArea)) < 1e-9);
+  assert.equal(stats.minWasteAreaCase, 'case_valid');
+  assert.equal(stats.maxWasteArea, sheetArea);
+
+  const report = formatBatchReportText(stats);
+  const colonLines = report.split('\n').filter((l) => l.includes(':'));
+  const colonPositions = new Set(colonLines.map((l) => l.indexOf(':')));
+  assert.equal(colonPositions.size, 1, `Expected all colons aligned, got positions: ${[...colonPositions]}`);
+  assert.ok(report.includes('Average Waste Area    : '));
+  assert.ok(report.includes('Min Waste Area        : '));
+  assert.ok(report.includes('Max Waste Area        : '));
+  assert.ok(report.includes('mm² (case_valid)'));
+
+  // 7. Copy Report includes per-case breakdown with waste_area_mm2, set_area_mm2, sheet_area_mm2
+  const copyReport = formatCopyReportText(stats, compact);
+  assert.ok(copyReport.includes('Per-Case Breakdown'));
+  assert.ok(copyReport.includes('waste_area_mm2'));
+  assert.ok(copyReport.includes('set_area_mm2'));
+  assert.ok(copyReport.includes('sheet_area_mm2'));
+  assert.ok(copyReport.includes('case_broken'));
+  assert.ok(copyReport.includes('N/A'));
+
+  // 8. CSV export includes waste_area_mm2, set_area_mm2, sheet_area_mm2
+  const csv = generateResultsCsv(compact);
+  const csvLines = csv.split('\n');
+  assert.equal(
+    csvLines[0],
+    'case_id,status,sets,utilization_pct,waste_rate_pct,waste_area_mm2,set_area_mm2,sheet_area_mm2,violation_count,error_summary'
+  );
+  assert.ok(csvLines[1].includes((sheetArea - setArea).toFixed(2)));
+  assert.ok(csvLines[4].includes('case_broken,FAIL,0,0.00,100.00,N/A,N/A,N/A'));
 });

@@ -97,6 +97,8 @@ export interface DetailedCaseResult {
   W: number;
   n: number;
   setArea: number;
+  sheetArea: number | null;
+  wasteArea: number | null;
   utilization: number;
   wasteRate: number;
   placementCount: number;
@@ -112,6 +114,9 @@ export interface CompactCaseResult {
   L: number;
   W: number;
   n: number;
+  setArea: number | null;
+  sheetArea: number | null;
+  wasteArea: number | null;
   utilization: number;
   wasteRate: number;
   placementCount: number;
@@ -148,4 +153,10 @@ export interface BatchSummaryStats {
   minWasteCase: string;
   maxWaste: number;
   maxWasteCase: string;
+  avgWasteArea: number | null;
+  minWasteArea: number | null;
+  minWasteAreaCase: string;
+  maxWasteArea: number | null;
+  maxWasteAreaCase: string;
+  wasteAreaCount: number;
 }
